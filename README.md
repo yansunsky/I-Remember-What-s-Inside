@@ -1,4 +1,4 @@
-# I Remember What's Inside（我记得里面有这个啊？）
+# I Remember What's Inside（记忆中的箱子）
 
 在容器方块上方悬浮一个面板，显示你**上一次关闭它时**里面的物品，以及**上次打开的时间**。
 
@@ -64,6 +64,14 @@ src/main/templates/META-INF/
 | `run/` | 开发环境运行目录 |
 | `build/`、`.gradle/` | 构建产物与缓存 |
 
+## 名称
+
+| 语言 | 名称 |
+| --- | --- |
+| 中文 | 记忆中的箱子 |
+| English | I Remember What's Inside |
+| modid | `irwi` |
+
 ## 作者
 
 yansunsky
@@ -71,4 +79,5 @@ yansunsky
 ## 许可
 
 All Rights Reserved（最终许可待定）。
-仓库根目录的 `TEMPLATE_LICENSE.txt` 属于 NeoForged MDK 模板文件，其 MIT 条款仅适用于模板本身，不覆盖本项目源码。
+
+本项目基于 NeoForged MDK 模板创建，模板自带的 MIT 许可文件已在初始化时移除，其条款不适用于本项目源码。
