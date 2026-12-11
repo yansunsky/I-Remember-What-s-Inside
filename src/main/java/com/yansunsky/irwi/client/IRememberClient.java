@@ -3,6 +3,7 @@ package com.yansunsky.irwi.client;
 import com.yansunsky.irwi.IRememberWhatsInside;
 import com.yansunsky.irwi.config.ClientConfig;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -10,6 +11,7 @@ import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.minecraft.client.Minecraft;
 
 import java.nio.file.Path;
@@ -26,7 +28,11 @@ public final class IRememberClient {
 
         var gameBus = NeoForge.EVENT_BUS;
         gameBus.addListener(IRememberClient::onClientTick);
-        gameBus.addListener(ScreenCloseHook::onRightClickBlock);
+        gameBus.addListener(EventPriority.LOWEST, true, PlayerInteractEvent.RightClickBlock.class, ScreenCloseHook::onBlockClick);
+        gameBus.addListener(PlayerInteractEvent.RightClickItem.class, ScreenCloseHook::onItemClick);
+        gameBus.addListener(PlayerInteractEvent.RightClickEmpty.class, ScreenCloseHook::clearPending);
+        gameBus.addListener(PlayerInteractEvent.EntityInteractSpecific.class, ScreenCloseHook::clearPending);
+        gameBus.addListener(PlayerInteractEvent.EntityInteract.class, ScreenCloseHook::clearPending);
         gameBus.addListener(ScreenCloseHook::onScreenInit);
         gameBus.addListener(ScreenCloseHook::onScreenClosing);
         gameBus.addListener(PreviewRenderer::onRenderLevelStage);
@@ -52,6 +58,7 @@ public final class IRememberClient {
     }
 
     private static void onLevelUnload(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+        ScreenCloseHook.reset();
         com.yansunsky.irwi.client.memory.MemoryStore.get().onWorldUnload();
     }
 

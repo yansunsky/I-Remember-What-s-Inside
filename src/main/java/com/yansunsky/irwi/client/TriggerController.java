@@ -6,11 +6,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -60,11 +56,6 @@ public final class TriggerController {
         this.targetSinceMillis = 0L;
     }
 
-    /** 是否支持该方块作为容器。第一阶段只支持箱子和木桶。 */
-    public static boolean isSupported(Block block) {
-        return block == Blocks.CHEST || block == Blocks.TRAPPED_CHEST || block == Blocks.BARREL;
-    }
-
     /** 计算当前应显示的面板列表。 */
     public List<PreviewTarget> collect() {
         Minecraft mc = Minecraft.getInstance();
@@ -79,65 +70,39 @@ public final class TriggerController {
         }
 
         return switch (this.mode) {
-            case NEARBY -> collectNearby(level, player);
-            case ALWAYS -> collectAlways(level, player);
+            case NEARBY -> collectInRange(level, player, ClientConfig.NEARBY_RADIUS.get());
+            case ALWAYS -> collectInRange(level, player, ClientConfig.ALWAYS_MAX_DISTANCE.get());
             case TARGETED -> collectTargeted(level, player);
         };
     }
 
     // ------------------------------------------------------------ 三种模式
 
-    private List<PreviewTarget> collectNearby(ClientLevel level, Player player) {
-        int radius = ClientConfig.NEARBY_RADIUS.get();
-        double radiusSq = (double) radius * radius;
+    private List<PreviewTarget> collectInRange(ClientLevel level, Player player, int distance) {
+        double rangeSq = (double) distance * distance;
         Vec3 eye = player.getEyePosition();
         List<PreviewTarget> out = new ArrayList<>();
-
-        BlockPos center = player.blockPosition();
-        for (BlockPos pos : BlockPos.betweenClosed(
-                center.offset(-radius, -radius, -radius),
-                center.offset(radius, radius, radius))) {
-            // betweenClosed 复用同一个可变 BlockPos，必须 immutable 化再使用
-            BlockPos p = pos.immutable();
-            Vec3 blockCenter = Vec3.atCenterOf(p);
-            if (blockCenter.distanceToSqr(eye) > radiusSq) {
-                continue;
+        var memories = MemoryStore.get().currentMemories();
+        for (var entry : memories.entrySet()) {
+            BlockPos nearest = entry.getKey();
+            ContainerMemory memory = entry.getValue();
+            BlockPos other = memory.partnerPos();
+            // 伙伴坐标后来单独保存了记忆时，由该坐标自己的记录负责显示。
+            if (other != null && memories.containsKey(other)) {
+                other = null;
             }
-            PreviewTarget target = validate(level, player, p);
+            if (other != null && other.distToCenterSqr(eye) < nearest.distToCenterSqr(eye)) {
+                BlockPos primary = nearest;
+                nearest = other;
+                other = primary;
+            }
+            PreviewTarget target = nearest.distToCenterSqr(eye) <= rangeSq
+                    ? validate(level, player, nearest, memory) : null;
+            if (target == null && other != null && other.distToCenterSqr(eye) <= rangeSq) {
+                target = validate(level, player, other, memory);
+            }
             if (target != null) {
                 out.add(target);
-            }
-        }
-        return out;
-    }
-
-    private List<PreviewTarget> collectAlways(ClientLevel level, Player player) {
-        int maxDistance = ClientConfig.ALWAYS_MAX_DISTANCE.get();
-        double maxSq = (double) maxDistance * maxDistance;
-        Vec3 eye = player.getEyePosition();
-        List<PreviewTarget> out = new ArrayList<>();
-
-        // 只扫已加载区块里的方块实体，避免遍历整个世界
-        int chunkRadius = Math.min(maxDistance >> 4, 8) + 1;
-        ChunkPos centerChunk = new ChunkPos(player.blockPosition());
-        for (int dx = -chunkRadius; dx <= chunkRadius; dx++) {
-            for (int dz = -chunkRadius; dz <= chunkRadius; dz++) {
-                int cx = centerChunk.x + dx;
-                int cz = centerChunk.z + dz;
-                if (!level.hasChunk(cx, cz)) {
-                    continue;
-                }
-                LevelChunk chunk = level.getChunk(cx, cz);
-                for (var entry : chunk.getBlockEntities().entrySet()) {
-                    BlockPos p = entry.getKey();
-                    if (Vec3.atCenterOf(p).distanceToSqr(eye) > maxSq) {
-                        continue;
-                    }
-                    PreviewTarget target = validate(level, player, p);
-                    if (target != null) {
-                        out.add(target);
-                    }
-                }
             }
         }
         return out;
@@ -151,8 +116,8 @@ public final class TriggerController {
             return List.of();
         }
         BlockPos pos = blockHit.getBlockPos();
-        BlockState state = level.getBlockState(pos);
-        if (!isSupported(state.getBlock())) {
+        ContainerMemory memory = MemoryStore.get().find(pos);
+        if (memory == null || !memory.matchesBlock(level.getBlockState(pos).getBlock())) {
             resetTargetTimer();
             return List.of();
         }
@@ -166,7 +131,7 @@ public final class TriggerController {
             return List.of();
         }
 
-        PreviewTarget target = validate(level, player, pos);
+        PreviewTarget target = validate(level, player, pos, memory);
         return target == null ? List.of() : List.of(target);
     }
 
@@ -176,32 +141,10 @@ public final class TriggerController {
      * 对单个坐标做完整校验，通过则返回可渲染的目标，否则返回 null。
      */
     @Nullable
-    private PreviewTarget validate(ClientLevel level, Player player, BlockPos pos) {
-        if (!level.isLoaded(pos)) {
+    private PreviewTarget validate(ClientLevel level, Player player, BlockPos pos, ContainerMemory memory) {
+        if (!level.isLoaded(pos) || !memory.matchesBlock(level.getBlockState(pos).getBlock())) {
             return null;
         }
-        BlockState state = level.getBlockState(pos);
-        Block block = state.getBlock();
-        if (!isSupported(block)) {
-            return null;
-        }
-        // 必须有记忆
-        MemoryStore.MemoryHit hit = MemoryStore.get().findHit(pos);
-        if (hit == null) {
-            return null;
-        }
-        ContainerMemory memory = hit.memory();
-        // 方块类型必须仍然匹配（拆毁或换成别的容器 → 不显示）
-        if (!memory.matchesBlock(block)) {
-            return null;
-        }
-        // 大箱子合并显示：只在记忆真正挂靠的那一半画。
-        // 直接用主键判定而不是比较 partnerPos —— 从副键反查时 partnerPos 恰好等于查询坐标，
-        // 那句比较会恒成立，导致两半各画一块。
-        if (memory.partnerPos() != null && !pos.equals(hit.primary())) {
-            return null;
-        }
-
         Direction face = pickFace(level, player, pos);
         if (face == null) {
             return null;

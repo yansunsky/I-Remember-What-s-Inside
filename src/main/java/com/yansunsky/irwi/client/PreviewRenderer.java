@@ -31,14 +31,10 @@ import java.util.SequencedMap;
 
 /** 在世界空间绘制朝向相机的容器记忆面板。 */
 public final class PreviewRenderer {
-    private static final ResourceLocation BACKGROUND =
-            ResourceLocation.withDefaultNamespace("textures/gui/container/generic_54.png");
+    private static final float VANILLA_TEXTURE_SIZE = 256.0F;
 
     /** 面板宽度占方块的比例。略小于 1，避免压到相邻方块。 */
     private static final float PANEL_FILL = 0.95F;
-
-    /** 贴图 1 像素对应的方块长度。 */
-    private static final float PIXEL = PANEL_FILL / PanelTexture.WIDTH;
 
     /** GUI 坐标的 Z 轴朝向相机。前景和底板之间留出深度间隔。 */
     private static final float FOREGROUND_Z = 1.0F;
@@ -100,49 +96,63 @@ public final class PreviewRenderer {
 
         for (PreviewTarget target : targets) {
             ContainerMemory memory = target.memory();
-            int rows = PanelTexture.rowsOf(memory.size());
-            int panelHeight = PanelTexture.panelHeight(rows);
+            PanelTexture layout = memory.layout();
+            int width = layout.width();
+            int panelHeight = layout.panelHeight();
+            float pixel = PANEL_FILL / width;
 
             Direction face = target.face();
             Direction.Axis axis = face.getAxis();
             // 沿表面法线外推半个投影宽度，避免面板边缘切进箱体。
-            double horizontalSpan = Math.abs(axis.choose(left.x, left.y, left.z)) * PanelTexture.WIDTH;
+            double horizontalSpan = Math.abs(axis.choose(left.x, left.y, left.z)) * width;
             double verticalSpan = Math.abs(axis.choose(up.x, up.y, up.z)) * panelHeight;
-            Vec3 anchor = target.anchor().relative(face, (horizontalSpan + verticalSpan) * PIXEL * 0.5);
+            Vec3 anchor = target.anchor().relative(face, (horizontalSpan + verticalSpan) * pixel * 0.5);
 
             poseStack.pushPose();
             poseStack.translate(anchor.x - cameraPos.x, anchor.y - cameraPos.y, anchor.z - cameraPos.z);
             poseStack.mulPose(camera.rotation());
-            poseStack.scale(PIXEL, -PIXEL, PIXEL);
-            poseStack.translate(-PanelTexture.WIDTH * 0.5F, -panelHeight * 0.5F, 0.0F);
+            poseStack.scale(pixel, -pixel, pixel);
+            poseStack.translate(-width * 0.5F, -panelHeight * 0.5F, 0.0F);
 
-            renderBackground(poseStack, buffers, rows);
+            renderBackground(poseStack, buffers, layout);
             buffers.endBatch();
             renderItems(poseStack, buffers, mc, memory);
             renderItemCounts(poseStack, buffers, mc.font, memory);
-            renderTimeBar(poseStack, buffers, mc.font, memory, rows);
+            renderTimeBar(poseStack, buffers, mc.font, memory);
             buffers.endBatch();
             poseStack.popPose();
         }
     }
 
-    /** 面板底色 + 时间栏背景。 */
-    private void renderBackground(PoseStack poseStack, MultiBufferSource buffers, int rows) {
-        int itemBottom = PanelTexture.HEADER_HEIGHT + PanelTexture.itemAreaHeight(rows);
+    /** 绘制原版容器区或通用槽位，以及底部时间栏。 */
+    private void renderBackground(PoseStack poseStack, MultiBufferSource buffers, PanelTexture layout) {
+        int width = layout.width();
+        int itemBottom = layout.contentHeight();
         Matrix4f matrix = poseStack.last().pose();
+        ResourceLocation background = layout.background();
+        if (background != null) {
+            VertexConsumer textured = buffers.getBuffer(RenderType.text(background));
+            texturedQuad(textured, matrix, 0, 0, width, itemBottom, 0.0F, 0.0F,
+                    width / VANILLA_TEXTURE_SIZE, itemBottom / VANILLA_TEXTURE_SIZE);
+        } else {
+            fillRect(buffers.getBuffer(RenderType.debugQuads()), matrix, 0, 0, width, itemBottom, 0xFFC6C6C6);
+            // 槽框稍稍离开底板，避免共面闪烁。
+            poseStack.pushPose();
+            poseStack.translate(0.0F, 0.0F, 0.125F);
+            Matrix4f slotMatrix = poseStack.last().pose();
+            VertexConsumer textured = buffers.getBuffer(RenderType.text(PanelTexture.SLOT_BACKGROUND));
+            for (int i = 0; i < layout.slots().size(); i++) {
+                int x = layout.slotX(i) - 1;
+                int y = layout.slotY(i) - 1;
+                texturedQuad(textured, slotMatrix, x, y, x + PanelTexture.SLOT_SPACING,
+                        y + PanelTexture.SLOT_SPACING, 0.0F, 0.0F, 1.0F, 1.0F);
+            }
+            poseStack.popPose();
+        }
 
-        // generic_54.png 整体 256×256，GUI 区域从 (0,0) 起 176×itemBottom
-        float u1 = (float) PanelTexture.WIDTH / 256.0F;
-        float v1 = (float) itemBottom / 256.0F;
-
-        VertexConsumer textured = buffers.getBuffer(RenderType.text(BACKGROUND));
-        texturedQuad(textured, matrix, 0, 0, PanelTexture.WIDTH, itemBottom, 0.0F, 0.0F, u1, v1);
-
-        // 分隔线与时间栏底色：纯色，不需要贴图
         VertexConsumer solid = buffers.getBuffer(RenderType.debugQuads());
-        fillRect(solid, matrix, 0, itemBottom, PanelTexture.WIDTH, itemBottom + 1, 0xFF373737);
-        fillRect(solid, matrix, 0, itemBottom + 1, PanelTexture.WIDTH,
-                itemBottom + PanelTexture.TIME_BAR_HEIGHT, 0xFF1E1E1E);
+        fillRect(solid, matrix, 0, itemBottom, width, itemBottom + 1, 0xFF373737);
+        fillRect(solid, matrix, 0, itemBottom + 1, width, layout.panelHeight(), 0xFF1E1E1E);
     }
 
     /** 逐格画物品图标。 */
@@ -150,9 +160,9 @@ public final class PreviewRenderer {
                              ContainerMemory memory) {
         ItemRenderer itemRenderer = mc.getItemRenderer();
         Boolean blockLight = null;
-        int slots = Math.min(memory.size(), memory.items().size());
+        PanelTexture layout = memory.layout();
         try {
-            for (int i = 0; i < slots; i++) {
+            for (int i = 0; i < memory.size(); i++) {
                 ItemStack stack = memory.items().get(i);
                 if (stack.isEmpty()) {
                     continue;
@@ -170,7 +180,7 @@ public final class PreviewRenderer {
                 }
 
                 poseStack.pushPose();
-                poseStack.translate(PanelTexture.slotX(i) + 8, PanelTexture.slotY(i) + 8, FOREGROUND_Z);
+                poseStack.translate(layout.slotX(i) + 8, layout.slotY(i) + 8, FOREGROUND_Z);
                 // 原版 GUI 光照使用 GUI 空间的法线。位置矩阵继续随面板变换。
                 poseStack.last().normal().identity();
                 poseStack.scale(16.0F, -16.0F, 16.0F);
@@ -196,15 +206,15 @@ public final class PreviewRenderer {
         poseStack.pushPose();
         poseStack.translate(0.0F, 0.0F, COUNT_Z);
         Matrix4f matrix = poseStack.last().pose();
-        int slots = Math.min(memory.size(), memory.items().size());
-        for (int i = 0; i < slots; i++) {
+        PanelTexture layout = memory.layout();
+        for (int i = 0; i < memory.size(); i++) {
             ItemStack stack = memory.items().get(i);
             if (stack.isEmpty() || stack.getCount() == 1) {
                 continue;
             }
             String count = Integer.toString(stack.getCount());
-            int x = PanelTexture.slotX(i) + 17 - font.width(count);
-            int y = PanelTexture.slotY(i) + 9;
+            int x = layout.slotX(i) + 17 - font.width(count);
+            int y = layout.slotY(i) + 9;
             font.drawInBatch(count, x, y, 0xFFFFFFFF, true, matrix, buffers,
                     Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
         }
@@ -213,11 +223,11 @@ public final class PreviewRenderer {
 
     /** 底部时间栏文字。 */
     private void renderTimeBar(PoseStack poseStack, MultiBufferSource buffers, Font font,
-                               ContainerMemory memory, int rows) {
-        int itemBottom = PanelTexture.HEADER_HEIGHT + PanelTexture.itemAreaHeight(rows);
+                               ContainerMemory memory) {
+        PanelTexture layout = memory.layout();
         String text = TimeFormatter.describe(memory.closedAtMillis(), this.cachedTextNow).getString();
-        float x = (PanelTexture.WIDTH - font.width(text)) * 0.5F;
-        float y = itemBottom + 3.0F;
+        float x = (layout.width() - font.width(text)) * 0.5F;
+        float y = layout.contentHeight() + 3.0F;
 
         poseStack.translate(0.0F, 0.0F, FOREGROUND_Z);
         font.drawInBatch(text, x, y, 0xFFE0E0E0, false, poseStack.last().pose(), buffers,

@@ -2,6 +2,8 @@ package com.yansunsky.irwi.client.memory;
 
 import com.mojang.logging.LogUtils;
 import com.yansunsky.irwi.client.IRememberClient;
+import com.yansunsky.irwi.client.PanelTexture;
+import com.yansunsky.irwi.client.PanelTexture.SlotPosition;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -13,6 +15,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -22,7 +25,9 @@ import org.slf4j.Logger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -135,6 +140,12 @@ public final class MemoryStore {
     public record MemoryHit(ContainerMemory memory, BlockPos primary) {
     }
 
+    /** 当前分区的只读记忆视图，供距离模式查找候选。 */
+    public Map<BlockPos, ContainerMemory> currentMemories() {
+        Map<BlockPos, ContainerMemory> sec = section();
+        return sec == null ? Map.of() : Collections.unmodifiableMap(sec);
+    }
+
     /** 把一条记忆写入内存并标记为待落盘。 */
     public void put(BlockPos pos, ContainerMemory memory) {
         Map<BlockPos, ContainerMemory> sec = section();
@@ -236,40 +247,93 @@ public final class MemoryStore {
         if (!Files.exists(file)) {
             return out;
         }
+        CompoundTag root;
+        boolean removedPot = false;
         try {
-            CompoundTag root = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
+            root = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
             if (root == null) {
                 return out;
             }
             HolderLookup.Provider registries = registryProvider();
             ListTag entries = root.getList("Entries", Tag.TAG_COMPOUND);
-            for (int i = 0; i < entries.size(); i++) {
-                CompoundTag entry = entries.getCompound(i);
-                BlockPos pos = BlockPos.of(entry.getLong("Pos"));
-                Block block = BuiltInRegistries.BLOCK.byId(entry.getInt("Block"));
-                if (block == null || block == Blocks.AIR) {
+            for (var iterator = entries.iterator(); iterator.hasNext();) {
+                CompoundTag entry = (CompoundTag) iterator.next();
+                Block block = readBlock(entry);
+                if (block == Blocks.DECORATED_POT) {
+                    iterator.remove();
+                    removedPot = true;
                     continue;
                 }
+                int size = entry.getInt("Size");
+                if (block == null || !ContainerMemory.supportsBlock(block) || size < 0) {
+                    continue;
+                }
+                BlockPos pos = BlockPos.of(entry.getLong("Pos"));
                 BlockPos partner = entry.contains("Partner") ? BlockPos.of(entry.getLong("Partner")) : null;
                 long closedAt = entry.getLong("ClosedAt");
-                NonNullList<ItemStack> items = NonNullList.withSize(entry.getInt("Size"), ItemStack.EMPTY);
+                NonNullList<ItemStack> items = NonNullList.withSize(size, ItemStack.EMPTY);
                 if (registries != null) {
                     ListTag itemList = entry.getList("Items", Tag.TAG_COMPOUND);
                     for (int k = 0; k < itemList.size() && k < items.size(); k++) {
                         CompoundTag itemTag = itemList.getCompound(k);
-                        int slot = itemTag.getByte("Slot");
+                        int slot = itemTag.getInt("Slot");
                         if (slot >= 0 && slot < items.size()) {
                             ItemStack.parse(registries, itemTag)
                                     .ifPresent(stack -> items.set(slot, stack));
                         }
                     }
                 }
-                out.put(pos, new ContainerMemory(items, closedAt, block, partner));
+                PanelTexture layout = readLayout(entry, block, size);
+                out.put(pos, new ContainerMemory(items, closedAt, block, partner, layout));
             }
         } catch (Exception e) {
             LOGGER.error("[irwi] 读取记忆文件失败: {}", file, e);
+            return out;
+        }
+        if (removedPot) {
+            try {
+                writePotCleanup(file, root);
+            } catch (IOException e) {
+                LOGGER.error("[irwi] 清理旧陶罐记忆失败: {}", file, e);
+            }
         }
         return out;
+    }
+
+    /** 保留原始 NBT 的其他条目和字段，写入成功后再替换分区文件。 */
+    private static void writePotCleanup(Path file, CompoundTag root) throws IOException {
+        Path temporary = Files.createTempFile(file.getParent(), "irwi-", ".nbt.tmp");
+        try {
+            NbtIo.writeCompressed(root, temporary);
+            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    @Nullable
+    private static Block readBlock(CompoundTag entry) {
+        if (entry.contains("Block", Tag.TAG_INT)) {
+            // 0.0.2 的方块类型采用数字 ID。
+            return BuiltInRegistries.BLOCK.byId(entry.getInt("Block"));
+        }
+        ResourceLocation id = ResourceLocation.tryParse(entry.getString("Block"));
+        return id == null ? null : BuiltInRegistries.BLOCK.get(id);
+    }
+
+    /** 旧版没有槽位坐标，按方块类型和格数重建布局。 */
+    private static PanelTexture readLayout(CompoundTag entry, Block block, int size) {
+        int[] coordinates = entry.getIntArray("SlotPositions");
+        if (!entry.contains("SlotPositions", Tag.TAG_INT_ARRAY) || coordinates.length != 2L * size) {
+            return PanelTexture.legacy(block, size);
+        }
+        ResourceLocation menuId = entry.contains("Menu", Tag.TAG_STRING)
+                ? ResourceLocation.tryParse(entry.getString("Menu")) : null;
+        List<SlotPosition> slots = new ArrayList<>(size);
+        for (int i = 0; i < coordinates.length; i += 2) {
+            slots.add(new SlotPosition(coordinates[i], coordinates[i + 1]));
+        }
+        return PanelTexture.fromMenu(menuId, slots);
     }
 
     private void writeSection(String sectionKey, Map<BlockPos, ContainerMemory> sec) throws IOException {
@@ -281,9 +345,20 @@ public final class MemoryStore {
             BlockPos pos = e.getKey();
             CompoundTag entry = new CompoundTag();
             entry.putLong("Pos", pos.asLong());
-            entry.putInt("Block", BuiltInRegistries.BLOCK.getId(memory.blockType()));
+            entry.putString("Block", BuiltInRegistries.BLOCK.getKey(memory.blockType()).toString());
             entry.putLong("ClosedAt", memory.closedAtMillis());
             entry.putInt("Size", memory.size());
+            PanelTexture layout = memory.layout();
+            if (layout.menuId() != null) {
+                entry.putString("Menu", layout.menuId().toString());
+            }
+            int[] coordinates = new int[memory.size() * 2];
+            for (int i = 0; i < memory.size(); i++) {
+                SlotPosition slot = layout.slots().get(i);
+                coordinates[i * 2] = slot.x();
+                coordinates[i * 2 + 1] = slot.y();
+            }
+            entry.putIntArray("SlotPositions", coordinates);
             if (memory.partnerPos() != null) {
                 entry.putLong("Partner", memory.partnerPos().asLong());
             }
@@ -297,7 +372,7 @@ public final class MemoryStore {
                     if (!(stack.save(registries) instanceof CompoundTag itemTag)) {
                         continue;
                     }
-                    itemTag.putByte("Slot", (byte) k);
+                    itemTag.putInt("Slot", k);
                     itemList.add(itemTag);
                 }
                 entry.put("Items", itemList);
