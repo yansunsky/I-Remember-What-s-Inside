@@ -1,5 +1,14 @@
 {
-  "irwi.configuration.title": "记忆中的箱子",
-  "irwi.configuration.section.irwi.common.toml": "记忆中的箱子",
-  "irwi.configuration.section.irwi.common.toml.title": "记忆中的箱子"
+  "key.categories.irwi": "记忆中的箱子",
+  "key.irwi.cycle_mode": "切换显示模式",
+  "irwi.mode.nearby": "模式：靠近显示",
+  "irwi.mode.always": "模式：总是显示",
+  "irwi.mode.targeted": "模式：精准显示",
+  "irwi.panel.time": "%s（%s）",
+  "irwi.time.just_now": "刚刚",
+  "irwi.time.minutes": "%s 分钟前",
+  "irwi.time.hours": "%s 小时前",
+  "irwi.time.days": "%s 天前",
+  "irwi.time.months": "%s 个月前",
+  "irwi.time.long_ago": "很久以前"
 }

@@ -1,5 +1,14 @@
 {
-  "irwi.configuration.title": "I Remember What's Inside",
-  "irwi.configuration.section.irwi.common.toml": "I Remember What's Inside",
-  "irwi.configuration.section.irwi.common.toml.title": "I Remember What's Inside"
+  "key.categories.irwi": "I Remember What's Inside",
+  "key.irwi.cycle_mode": "Cycle Preview Mode",
+  "irwi.mode.nearby": "Mode: Nearby",
+  "irwi.mode.always": "Mode: Always",
+  "irwi.mode.targeted": "Mode: Targeted",
+  "irwi.panel.time": "%s (%s)",
+  "irwi.time.just_now": "just now",
+  "irwi.time.minutes": "%s min ago",
+  "irwi.time.hours": "%s h ago",
+  "irwi.time.days": "%s d ago",
+  "irwi.time.months": "%s mo ago",
+  "irwi.time.long_ago": "a long time ago"
 }

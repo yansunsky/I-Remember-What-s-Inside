@@ -1,0 +1,25 @@
+package com.yansunsky.irwi.config;
+
+import net.neoforged.neoforge.common.ModConfigSpec;
+
+/** 客户端配置。 */
+public final class ClientConfig {
+    private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
+
+    public static final ModConfigSpec.IntValue NEARBY_RADIUS = BUILDER
+            .comment("模式 1（靠近显示）的球形半径，单位：格。")
+            .defineInRange("nearbyRadius", 6, 1, 32);
+
+    public static final ModConfigSpec.IntValue ALWAYS_MAX_DISTANCE = BUILDER
+            .comment("模式 2（总是显示）的距离上限，单位：格。超过该距离的容器不显示。")
+            .defineInRange("alwaysModeMaxDistance", 32, 1, 128);
+
+    public static final ModConfigSpec.IntValue TARGETED_DELAY_MS = BUILDER
+            .comment("模式 3（精准显示）需要准星停留多久才出现面板，单位：毫秒。")
+            .defineInRange("targetedDelayMs", 400, 0, 5000);
+
+    public static final ModConfigSpec SPEC = BUILDER.build();
+
+    private ClientConfig() {
+    }
+}
