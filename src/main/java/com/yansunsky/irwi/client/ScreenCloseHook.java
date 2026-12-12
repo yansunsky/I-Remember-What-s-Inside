@@ -34,13 +34,18 @@ import net.neoforged.neoforge.items.wrapper.PlayerOffhandInvWrapper;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
+import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /** 把客户端菜单与打开它的方块关联，在界面移除前复制物品。 */
 public final class ScreenCloseHook {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final long PENDING_TIMEOUT_MS = 1500L;
+    private static final ResourceLocation BACKPACK_MENU =
+            ResourceLocation.fromNamespaceAndPath("sophisticatedbackpacks", "backpack");
     private static final Set<MenuType<?>> TEMPORARY_MENUS = Set.of(
             MenuType.ANVIL, MenuType.BEACON, MenuType.CARTOGRAPHY_TABLE, MenuType.CRAFTING,
             MenuType.ENCHANTMENT, MenuType.GRINDSTONE, MenuType.LOOM, MenuType.MERCHANT,
@@ -135,19 +140,66 @@ public final class ScreenCloseHook {
         }
 
         try {
-            List<Slot> slots = storageSlots(container.menu());
-            if (!slots.isEmpty()) {
+            ContainerMemory memory;
+            if (BACKPACK_MENU.equals(container.menuId())) {
+                memory = captureBackpack(container);
+            } else {
+                List<Slot> slots = storageSlots(container.menu());
+                if (slots.isEmpty()) {
+                    return;
+                }
                 List<ItemStack> items = slots.stream().map(slot -> slot.getItem().copy()).toList();
                 PanelTexture layout = PanelTexture.fromMenu(container.menuId(), slots.stream()
                         .map(slot -> new PanelTexture.SlotPosition(slot.x, slot.y)).toList());
+                memory = new ContainerMemory(items, System.currentTimeMillis(), interaction.block(), container.partner(), layout);
+            }
+            if (memory != null) {
                 MemoryStore store = MemoryStore.get();
-                store.put(interaction.pos(), new ContainerMemory(
-                        items, System.currentTimeMillis(), interaction.block(), container.partner(), layout));
+                store.put(interaction.pos(), memory);
                 store.flush();
             }
         } catch (Exception e) {
             LOGGER.error("[irwi] 记录容器快照失败 pos={}", interaction.pos(), e);
         }
+    }
+
+    /** 仅在已注册的精妙背包菜单上读取公开 API，使可选模组缺席时仍可构建和加载。 */
+    @Nullable
+    private static ContainerMemory captureBackpack(OpenContainer container) throws ReflectiveOperationException {
+        AbstractContainerMenu menu = container.menu();
+        Class<?> menuClass = menu.getClass();
+        Method getContext = menuClass.getMethod("getBackpackContext");
+        Enum<?> contextType = (Enum<?>) getContext.getReturnType().getMethod("getType").invoke(getContext.invoke(menu));
+        Optional<?> blockPos = (Optional<?>) menuClass.getMethod("getBlockPosition").invoke(menu);
+        BlockInteraction interaction = container.interaction();
+        if (!"BLOCK_BACKPACK".equals(contextType.name()) || !interaction.pos().equals(blockPos.orElse(null))) {
+            return null;
+        }
+
+        int columns = (int) container.screen().getClass().getMethod("getSlotsOnLine").invoke(container.screen());
+        int storageSize = (int) menuClass.getMethod("getNumberOfStorageInventorySlots").invoke(menu);
+        int upgradeCount = (int) menuClass.getMethod("getNumberOfUpgradeSlots").invoke(menu);
+        int firstUpgrade = (int) menuClass.getMethod("getFirstUpgradeSlot").invoke(menu);
+        if (columns <= 0 || storageSize < 0 || storageSize > menu.slots.size()
+                || upgradeCount < 0 || firstUpgrade < storageSize) {
+            throw new IllegalStateException("精妙背包菜单的槽位范围无效");
+        }
+
+        List<ItemStack> items = new ArrayList<>(storageSize + upgradeCount);
+        List<PanelTexture.SlotPosition> positions = new ArrayList<>(storageSize + upgradeCount);
+        // 滚动和筛选会改变屏幕坐标。主仓的槽号在完整网格内始终对应同一行和列。
+        for (int i = 0; i < storageSize; i++) {
+            items.add(menu.getSlot(i).getItem().copy());
+            positions.add(new PanelTexture.SlotPosition(8 + i % columns * 18, 18 + i / columns * 18));
+        }
+        // 升级设置页可能额外加入槽位，只记录左侧固定升级栏。
+        for (int i = 0; i < upgradeCount; i++) {
+            Slot slot = menu.getSlot(firstUpgrade + i);
+            items.add(slot.getItem().copy());
+            positions.add(new PanelTexture.SlotPosition(slot.x, 6 + i * 18));
+        }
+        PanelTexture layout = PanelTexture.fromMenu(container.menuId(), positions);
+        return new ContainerMemory(items, System.currentTimeMillis(), interaction.block(), null, layout);
     }
 
     static void reset() {

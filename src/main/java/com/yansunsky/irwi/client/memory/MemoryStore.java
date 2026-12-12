@@ -278,8 +278,13 @@ public final class MemoryStore {
                         CompoundTag itemTag = itemList.getCompound(k);
                         int slot = itemTag.getInt("Slot");
                         if (slot >= 0 && slot < items.size()) {
-                            ItemStack.parse(registries, itemTag)
-                                    .ifPresent(stack -> items.set(slot, stack));
+                            ItemStack.parse(registries, itemTag).ifPresent(stack -> {
+                                int oversizedCount = itemTag.getInt("OversizedCount");
+                                if (oversizedCount > 99) {
+                                    stack.setCount(oversizedCount);
+                                }
+                                items.set(slot, stack);
+                            });
                         }
                     }
                 }
@@ -369,8 +374,14 @@ public final class MemoryStore {
                     if (stack.isEmpty()) {
                         continue;
                     }
-                    if (!(stack.save(registries) instanceof CompoundTag itemTag)) {
+                    int count = stack.getCount();
+                    // ItemStack.CODEC 只接受 1 至 99，升级扩容后可以超过此上限。
+                    ItemStack encodable = count > 99 ? stack.copyWithCount(1) : stack;
+                    if (!(encodable.save(registries) instanceof CompoundTag itemTag)) {
                         continue;
+                    }
+                    if (count > 99) {
+                        itemTag.putInt("OversizedCount", count);
                     }
                     itemTag.putInt("Slot", k);
                     itemList.add(itemTag);
