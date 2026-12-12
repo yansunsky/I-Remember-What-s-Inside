@@ -6,6 +6,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -21,7 +22,7 @@ import java.util.List;
  * 决定当前这一帧应该显示哪些容器的面板。
  *
  * <p>三种模式的候选集来源不同，但最终都要经过同一套校验：
- * 有记忆、方块类型匹配、面板面未被遮挡、视线可达。
+ * 有非空记忆、方块类型匹配、面板面未被遮挡、视线可达。
  */
 public final class TriggerController {
     private static final TriggerController INSTANCE = new TriggerController();
@@ -143,6 +144,9 @@ public final class TriggerController {
     @Nullable
     private PreviewTarget validate(ClientLevel level, Player player, BlockPos pos, ContainerMemory memory) {
         if (!level.isLoaded(pos) || !memory.matchesBlock(level.getBlockState(pos).getBlock())) {
+            return null;
+        }
+        if (memory.items().stream().allMatch(ItemStack::isEmpty)) {
             return null;
         }
         Direction face = pickFace(level, player, pos);
