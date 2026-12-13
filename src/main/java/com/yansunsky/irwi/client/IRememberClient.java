@@ -41,6 +41,7 @@ public final class IRememberClient {
 
     private static void registerKeys(RegisterKeyMappingsEvent event) {
         event.register(KeyBindings.CYCLE_MODE);
+        event.register(KeyBindings.OPEN_CONFIG);
     }
 
     private static void onClientTick(ClientTickEvent.Post event) {
@@ -53,6 +54,11 @@ public final class IRememberClient {
             if (mc.screen == null) {
                 PreviewMode mode = TriggerController.get().cycleMode();
                 mc.player.displayClientMessage(mode.displayName(), true);
+            }
+        }
+        while (KeyBindings.OPEN_CONFIG.consumeClick()) {
+            if (mc.screen == null && ClientConfig.SPEC.isLoaded()) {
+                mc.setScreen(new ClientConfigScreen(mc.options));
             }
         }
     }

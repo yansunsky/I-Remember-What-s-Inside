@@ -16,6 +16,13 @@ public final class KeyBindings {
             GLFW.GLFW_KEY_I,
             CATEGORY);
 
+    public static final KeyMapping OPEN_CONFIG = new KeyMapping(
+            "key.irwi.open_config",
+            KeyConflictContext.IN_GAME,
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_K,
+            CATEGORY);
+
     private KeyBindings() {
     }
 }

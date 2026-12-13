@@ -146,6 +146,10 @@ public final class TriggerController {
         if (!level.isLoaded(pos) || !memory.matchesBlock(level.getBlockState(pos).getBlock())) {
             return null;
         }
+        var disabledCategories = ClientConfig.DISABLED_CATEGORIES.get();
+        if (!disabledCategories.isEmpty() && disabledCategories.contains(memory.categoryId().toString())) {
+            return null;
+        }
         if (memory.items().stream().allMatch(ItemStack::isEmpty)) {
             return null;
         }

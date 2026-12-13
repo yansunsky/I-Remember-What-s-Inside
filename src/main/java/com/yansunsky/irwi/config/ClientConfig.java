@@ -1,6 +1,9 @@
 package com.yansunsky.irwi.config;
 
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.common.ModConfigSpec;
+
+import java.util.List;
 
 /** 客户端配置。 */
 public final class ClientConfig {
@@ -17,6 +20,16 @@ public final class ClientConfig {
     public static final ModConfigSpec.IntValue TARGETED_DELAY_MS = BUILDER
             .comment("模式 3（精准显示）需要准星停留多久才出现面板，单位：毫秒。")
             .defineInRange("targetedDelayMs", 400, 0, 5000);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> DISABLED_CATEGORIES = BUILDER
+            .comment("不显示世界预览的容器类别，使用命名空间:路径格式。")
+            .defineListAllowEmpty("disabledCategories", List.of(), () -> "minecraft:chest", value -> {
+                if (!(value instanceof String id)) {
+                    return false;
+                }
+                ResourceLocation category = ResourceLocation.tryParse(id);
+                return category != null && category.toString().equals(id);
+            });
 
     public static final ModConfigSpec SPEC = BUILDER.build();
 

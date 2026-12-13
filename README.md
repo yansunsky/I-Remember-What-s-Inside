@@ -1,77 +1,41 @@
-# I Remember What's Inside（记忆中的箱子）
+# 记忆中的箱子 · I Remember What's Inside
 
-在容器可见的一侧浮现一块面向玩家的面板，显示你**上一次关闭它时**里面的物品和数量，以及**上次打开的时间**。
+简体中文 · [English](README_EN.md) · [反馈问题](https://github.com/yansunsky/I-Remember-What-s-Inside/issues)
 
-> 模组只需安装在客户端。
+**绿宝石放在哪个箱子里了？** 走过仓库时，看看箱子旁的物品栏就知道了。IRWI 会记住你上次关闭容器时的物品、数量和摆放位置，面板下方的时间告诉你这份记忆有多久了。
 
----
+![大箱子和木桶各自显示上次关窗时的物品和数量](publication/preview.png)
 
-## 目标功能
+## 第一次使用
 
-- 打开并关闭容器后，靠近或注视它时会显示上一次关闭时的物品、数量和时间。
-- 支持箱子、木桶、熔炉、烟熏炉、发射器、讲台、潜影盒等可打开的原版方块容器。预览按实际菜单排列，箱子、炉类、发射器等使用对应的原版容器区贴图。
-- 能关联到方块且提供标准槽位的第三方菜单会自动采集，并按实际坐标绘制通用槽框。旧版有效记忆可以继续读取，误关联到陶罐的物品栏记忆会在读取对应分区时清理。
-- 各位置的记忆独立保存。不同颜色的潜影盒归为同一容器类别，配置面板将在下一版提供。
-- 记忆按存档或服务器及维度保存于客户端。第三方自定义界面如果不提供标准槽位，需要单独适配。
+将 `irwi-0.0.7.jar` 放进 Minecraft 1.21.1 客户端的 `mods` 目录，使用 NeoForge 21.1.235 或更高的 1.21.1 兼容版本启动。服务器无需安装。
 
-## 视觉参考
+打开一个箱子，放入物品再关上。靠近它就能看到预览。拿空后再次关窗，整个面板和时间栏都会消失。
 
-容器旁浮现物品面板的视觉呈现参考了 Hackartem 的模组（All Rights Reserved）。本模组独立实现渲染并使用原版容器贴图。[Chest Preview](https://modrinth.com/mod/chest-preview)
+> 预览只记录你亲自看过的内容。其他玩家拿走物品或漏斗送入新物品后，重新打开并关闭容器即可刷新。记忆保存在本机，按存档或服务器及维度分开。
 
-## 构建
+## 按 `I` 切换显示模式
 
-```powershell
-# 编译
-.\gradlew.bat compileJava
+| 模式 | 何时显示 | 默认值 | 可调范围 |
+| --- | --- | --- | --- |
+| 靠近显示 | 走近容器时 | 6 格 | 1–32 格 |
+| 总是显示 | 在设定的距离内持续显示 | 32 格 | 1–128 格 |
+| 精准显示 | 准星停留在容器上时 | 400 毫秒 | 0–5000 毫秒 |
 
-# 构建成品 jar（输出在 build/libs/）
-.\gradlew.bat build
+按 `K` 调整距离、延迟和容器类别。所有类别默认开启，取消勾选只隐藏预览，关窗时仍会更新记忆。点「完成」立即保存到 `config/irwi-client.toml`，按 `Esc` 放弃修改。两个按键都能在「选项 → 控制 → 按键绑定」中更改。
 
-# 启动开发客户端
-.\gradlew.bat runClient
-```
+## 支持哪些容器？
 
-- Minecraft：1.21.1
-- NeoForge：21.1.235
-- Java：21
-- 构建工具：ModDevGradle 2.0.141
+- 箱子、大箱子、木桶、熔炉、发射器、讲台等原版容器会按菜单槽位排列物品。各色潜影盒共用一个开关，每个位置单独记忆。
+- 装有 **Sophisticated Backpacks（精妙背包）** 时，放在地上的背包会显示主仓和升级栏。手持或嵌套背包不会覆盖地面背包的记忆。
+- 部分模组容器可自动识别，前提是菜单能对应到方块并向客户端同步标准物品槽。自绘菜单可能需要适配。末影箱和饰纹陶罐不参与预览。
 
-## 目录结构
+## 从源码构建
 
-```
-src/main/java/com/yansunsky/irwi/
-├── IRememberWhatsInside.java     # 模组主类（公共侧）
-└── client/
-    └── IRememberClient.java      # 客户端入口
-src/main/templates/META-INF/
-└── neoforge.mods.toml            # 模组元数据模板（构建时展开占位符）
-```
+使用 JDK 21，在项目根目录执行 `./gradlew build`（Windows 使用 `.\gradlew.bat build`）。成品位于 `build/libs/`。
 
-## 本地目录约定
+## 许可与致谢
 
-以下目录**不纳入版本控制**（见 `.gitignore`）：
+© 2026 yansunsky · [GNU LGPL v3，仅第 3 版（LGPL-3.0-only）](LICENSE)。截图中的游戏素材归原权利人所有。
 
-| 目录 | 用途 |
-| --- | --- |
-| `libs/` | 本地依赖 jar |
-| `docs/` | 本地参考资料，含参考模组 jar |
-| `run/` | 开发环境运行目录 |
-| `build/`、`.gradle/` | 构建产物与缓存 |
-
-## 名称
-
-| 语言 | 名称 |
-| --- | --- |
-| 中文 | 记忆中的箱子 |
-| English | I Remember What's Inside |
-| modid | `irwi` |
-
-## 作者
-
-yansunsky
-
-## 许可
-
-All Rights Reserved（最终许可待定）。
-
-本项目基于 NeoForged MDK 模板创建，模板自带的 MIT 许可文件已在初始化时移除，其条款不适用于本项目源码。
+面板的视觉灵感来自 Hackartem 的 [Chest Preview](https://modrinth.com/mod/chest-preview)。IRWI 独立实现渲染，使用游戏自带的容器贴图。
