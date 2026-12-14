@@ -21,6 +21,14 @@ public final class ClientConfig {
             .comment("模式 3（精准显示）需要准星停留多久才出现面板，单位：毫秒。")
             .defineInRange("targetedDelayMs", 400, 0, 5000);
 
+    public static final ModConfigSpec.IntValue PANEL_GAP = BUILDER
+            .comment("面板离容器表面的额外距离，单位为 1/16 格。")
+            .defineInRange("panelGapSixteenths", 3, 0, 8);
+
+    public static final ModConfigSpec.IntValue PANEL_SCALE = BUILDER
+            .comment("预览整体缩放百分比，100 为原始大小。")
+            .defineInRange("panelScalePercent", 100, 50, 150);
+
     public static final ModConfigSpec.ConfigValue<List<? extends String>> DISABLED_CATEGORIES = BUILDER
             .comment("不显示世界预览的容器类别，使用命名空间:路径格式。")
             .defineListAllowEmpty("disabledCategories", List.of(), () -> "minecraft:chest", value -> {

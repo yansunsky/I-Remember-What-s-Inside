@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.yansunsky.irwi.client.TriggerController.PreviewTarget;
 import com.yansunsky.irwi.client.memory.ContainerMemory;
+import com.yansunsky.irwi.config.ClientConfig;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -93,20 +94,22 @@ public final class PreviewRenderer {
         Vec3 cameraPos = camera.getPosition();
         Vector3f left = camera.getLeftVector();
         Vector3f up = camera.getUpVector();
+        float panelWidth = PANEL_FILL * (ClientConfig.PANEL_SCALE.get() / 100.0F);
+        double gap = ClientConfig.PANEL_GAP.get() / 16.0;
 
         for (PreviewTarget target : targets) {
             ContainerMemory memory = target.memory();
             PanelTexture layout = memory.layout();
             int width = layout.width();
             int panelHeight = layout.panelHeight();
-            float pixel = PANEL_FILL / width;
+            float pixel = panelWidth / width;
 
             Direction face = target.face();
             Direction.Axis axis = face.getAxis();
             // 沿表面法线外推半个投影宽度，避免面板边缘切进箱体。
             double horizontalSpan = Math.abs(axis.choose(left.x, left.y, left.z)) * width;
             double verticalSpan = Math.abs(axis.choose(up.x, up.y, up.z)) * panelHeight;
-            Vec3 anchor = target.anchor().relative(face, (horizontalSpan + verticalSpan) * pixel * 0.5);
+            Vec3 anchor = target.anchor().relative(face, gap + (horizontalSpan + verticalSpan) * pixel * 0.5);
 
             poseStack.pushPose();
             poseStack.translate(anchor.x - cameraPos.x, anchor.y - cameraPos.y, anchor.z - cameraPos.z);

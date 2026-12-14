@@ -37,6 +37,8 @@ public final class ClientConfigScreen extends OptionsSubScreen {
     private ExtendedSlider nearbyRadius;
     private ExtendedSlider alwaysMaxDistance;
     private ExtendedSlider targetedDelay;
+    private ExtendedSlider panelGap;
+    private ExtendedSlider panelScale;
 
     ClientConfigScreen(Options options) {
         super(null, options, Component.translatable("irwi.config.title"));
@@ -47,6 +49,8 @@ public final class ClientConfigScreen extends OptionsSubScreen {
         this.nearbyRadius = addSlider("irwi.config.nearby_radius", "irwi.config.unit.blocks", ClientConfig.NEARBY_RADIUS);
         this.alwaysMaxDistance = addSlider("irwi.config.always_distance", "irwi.config.unit.blocks", ClientConfig.ALWAYS_MAX_DISTANCE);
         this.targetedDelay = addSlider("irwi.config.targeted_delay", "irwi.config.unit.ms", ClientConfig.TARGETED_DELAY_MS);
+        this.panelGap = addSlider("irwi.config.panel_gap", "irwi.config.unit.sixteenths", ClientConfig.PANEL_GAP);
+        this.panelScale = addSlider("irwi.config.panel_scale", "irwi.config.unit.percent", ClientConfig.PANEL_SCALE);
         this.list.addSmall(new StringWidget(Component.translatable("irwi.config.categories"), this.font), null);
         for (ResourceLocation id : availableCategories()) {
             this.list.addSmall(categoryCheckbox(id), null);
@@ -110,6 +114,8 @@ public final class ClientConfigScreen extends OptionsSubScreen {
         ClientConfig.NEARBY_RADIUS.set(this.nearbyRadius.getValueInt());
         ClientConfig.ALWAYS_MAX_DISTANCE.set(this.alwaysMaxDistance.getValueInt());
         ClientConfig.TARGETED_DELAY_MS.set(this.targetedDelay.getValueInt());
+        ClientConfig.PANEL_GAP.set(this.panelGap.getValueInt());
+        ClientConfig.PANEL_SCALE.set(this.panelScale.getValueInt());
         ClientConfig.DISABLED_CATEGORIES.set(List.copyOf(this.disabledCategories));
         ClientConfig.SPEC.save();
         TriggerController.get().resetTargetTimer();
